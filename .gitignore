@@ -1,0 +1,16 @@
+*.iml
+.gradle/
+build/
+local.properties
+.idea/
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+
+# Prebuilt native artifacts — produced by scripts/build-ciphra-android.sh
+# and scripts/fetch-libxray.sh, never committed.
+ciphra-android/src/main/jniLibs/
+app/libs/*.aar

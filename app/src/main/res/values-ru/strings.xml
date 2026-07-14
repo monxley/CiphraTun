@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">CiphraTun</string>
+    <string name="notification_channel_vpn">Статус VPN</string>
+    <string name="notification_connected">Туннель активен</string>
+    <string name="notification_disconnect">Отключить</string>
+    <string name="unlock_title">Разблокировать CiphraTun</string>
+    <string name="unlock_subtitle">Профили запечатаны в Ciphra. Авторизуйтесь, чтобы получить ключ.</string>
+</resources>

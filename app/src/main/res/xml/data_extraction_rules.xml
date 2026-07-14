@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Ciphra data dir is sealed, but its passphrase lives in the
+     hardware Keystore and never transfers between devices — a cloud- or
+     d2d-restored copy would be unreadable. Exclude it; sealed backups are
+     the explicit in-app export instead. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="ciphra/" />
+        <exclude domain="file" path="vault.bin" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="ciphra/" />
+        <exclude domain="file" path="vault.bin" />
+    </device-transfer>
+</data-extraction-rules>
