@@ -149,6 +149,62 @@ app/             the Android application
 scripts/         build-ciphra-android.sh, fetch-libxray.sh
 ```
 
+## Real-World Usage Examples
+
+CiphraTun is configured in the app, not through a config file on disk: profiles and tunnel settings are stored sealed in Ciphra. The links below use documentation hosts and the RFC 5737 address `203.0.113.10`, with placeholder secrets.
+
+### 1. Build the debug APK
+
+```sh
+git clone https://github.com/monxley/CiphraTun && cd CiphraTun
+git clone https://github.com/monxley/Ciphra ../Ciphra
+
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+cargo install cargo-ndk
+CIPHRA_REPO=../Ciphra ANDROID_NDK_HOME=$ANDROID_NDK_HOME ./scripts/build-ciphra-android.sh
+
+./gradlew :app:assembleDebug
+# debug APK lands under app/build/outputs/apk/debug/
+adb install -r app/build/outputs/apk/debug/<debug-apk>.apk
+```
+
+Logic that does not need a device (parsers, morphing, failover, Argon2id, PIN vault):
+
+```sh
+CIPHRATUN_JVM_ONLY=1 gradle :core:test
+```
+
+Without `libxray.aar` and the AmneziaWG backend the app still installs, stores profiles and applies settings, but it refuses to connect (see [Wiring in the proxy core](#wiring-in-the-proxy-core)).
+
+### 2. DPI morphing and multi-transport failover
+
+Import one profile per transport. The failover chain classifies them from the sealed profile itself and orders them AmneziaWG → VLESS-Reality → xHTTP/CDN:
+
+```text
+awg://<AWG_PRIVATE_KEY>@203.0.113.10:51820?publickey=<AWG_PEER_PUBLIC_KEY>&jc=4&jmin=40&jmax=70#awg-edge
+vless://<YOUR_UUID>@reality.example.com:443?type=tcp&security=reality&sni=www.example.com&fp=chrome&pbk=<REALITY_PUBLIC_KEY>&sid=<SHORT_ID>&flow=xtls-rprx-vision#reality-edge
+vless://<YOUR_UUID>@cdn.example.com:443?type=xhttp&security=tls&path=%2Fxhttp&host=cdn.example.com#xhttp-cdn
+```
+
+Then open **Settings**:
+
+1. Turn on **Auto-failover (AmneziaWG → Reality → xHTTP)**. It is on by default (`auto_failover`).
+2. Under **Traffic morphing profile**, pick `quic-chrome` (default), `https-chrome`, or `off`.
+3. Optionally turn on **Kill switch (block non-VPN traffic)**. With it on, an exhausted failover chain keeps the TUN up with no forwarder instead of falling back to the open network.
+4. Tap **Save tunnel settings**.
+
+The stored keys are `morph_profile` (`off`, `quic-chrome`, `https-chrome`) and `auto_failover` (`true` / `false`). Morphing only reshapes packets the tunnel already sends, within the profile budget (`quic-chrome`: at most 256 pad bytes and 24 ms delay), and sends no cover traffic while idle.
+
+### 3. Normal PIN and decoy PIN
+
+1. On first launch the screen **Set real and decoy PINs** asks for **Real PIN** and **Decoy PIN**. Both must be non-empty and different; the button stays disabled otherwise.
+2. Later, **Enter PIN** accepts either one:
+   - the real PIN opens the hidden namespace with your real profiles;
+   - the decoy PIN opens the clean decoy namespace.
+   A wrong PIN opens nothing, and the failure does not reveal whether a hidden namespace exists.
+3. **Settings** shows `Namespace: …`. **Panic wipe** destroys the real Keystore key and the real namespace; afterwards only the decoy PIN opens the app, and the screen reports `Panic wipe complete`.
+
+
 ## License
 
 [Apache-2.0](LICENSE)

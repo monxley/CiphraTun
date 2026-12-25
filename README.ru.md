@@ -159,6 +159,62 @@ app/             Android-приложение
 scripts/         build-ciphra-android.sh, fetch-libxray.sh
 ```
 
+## Реальные примеры использования
+
+CiphraTun настраивается в приложении, а не через файл конфигурации на диске: профили и настройки туннеля хранятся запечатанными в Ciphra. В ссылках ниже — хосты для документации и адрес `203.0.113.10` из RFC 5737, секреты заменены заглушками.
+
+### 1. Собрать debug APK
+
+```sh
+git clone https://github.com/monxley/CiphraTun && cd CiphraTun
+git clone https://github.com/monxley/Ciphra ../Ciphra
+
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+cargo install cargo-ndk
+CIPHRA_REPO=../Ciphra ANDROID_NDK_HOME=$ANDROID_NDK_HOME ./scripts/build-ciphra-android.sh
+
+./gradlew :app:assembleDebug
+# debug APK: app/build/outputs/apk/debug/
+adb install -r app/build/outputs/apk/debug/<debug-apk>.apk
+```
+
+Логика, которой не нужно устройство (парсеры, морфинг, failover, Argon2id, PIN-хранилище):
+
+```sh
+CIPHRATUN_JVM_ONLY=1 gradle :core:test
+```
+
+Без `libxray.aar` и бэкенда AmneziaWG приложение всё равно ставится, хранит профили и применяет настройки, но подключаться отказывается (см. [Wiring in the proxy core](#wiring-in-the-proxy-core)).
+
+### 2. Морфинг трафика под DPI и failover между транспортами
+
+Импортируйте по одному профилю на транспорт. Цепочка failover сама классифицирует их по запечатанному профилю и выстраивает порядок AmneziaWG → VLESS-Reality → xHTTP/CDN:
+
+```text
+awg://<AWG_PRIVATE_KEY>@203.0.113.10:51820?publickey=<AWG_PEER_PUBLIC_KEY>&jc=4&jmin=40&jmax=70#awg-edge
+vless://<YOUR_UUID>@reality.example.com:443?type=tcp&security=reality&sni=www.example.com&fp=chrome&pbk=<REALITY_PUBLIC_KEY>&sid=<SHORT_ID>&flow=xtls-rprx-vision#reality-edge
+vless://<YOUR_UUID>@cdn.example.com:443?type=xhttp&security=tls&path=%2Fxhttp&host=cdn.example.com#xhttp-cdn
+```
+
+Затем откройте **Settings**:
+
+1. Включите **Auto-failover (AmneziaWG → Reality → xHTTP)**. По умолчанию он включён (`auto_failover`).
+2. В **Traffic morphing profile** выберите `quic-chrome` (по умолчанию), `https-chrome` или `off`.
+3. При необходимости включите **Kill switch (block non-VPN traffic)**. Если цепочка failover исчерпана, TUN остаётся поднятым без форвардера и не откатывается в открытую сеть.
+4. Нажмите **Save tunnel settings**.
+
+Сохраняемые ключи: `morph_profile` (`off`, `quic-chrome`, `https-chrome`) и `auto_failover` (`true` / `false`). Морфинг только перестраивает пакеты, которые туннель и так отправляет, в пределах бюджета профиля (`quic-chrome`: не больше 256 байт паддинга и 24 мс задержки) и не шлёт cover-трафик в простое.
+
+### 3. Обычный PIN и decoy PIN
+
+1. При первом запуске экран **Set real and decoy PINs** просит **Real PIN** и **Decoy PIN**. Оба должны быть непустыми и разными, иначе кнопка неактивна.
+2. Дальше **Enter PIN** принимает любой из них:
+   - настоящий PIN открывает скрытое пространство с вашими реальными профилями;
+   - decoy PIN открывает чистое decoy-пространство.
+   Неверный PIN не открывает ничего, и по отказу нельзя понять, есть ли скрытое пространство.
+3. В **Settings** видно `Namespace: …`. **Panic wipe** уничтожает настоящий ключ Keystore и настоящее пространство; после этого приложение открывает только decoy PIN, а экран показывает `Panic wipe complete`.
+
+
 ## Лицензия
 
 [Apache-2.0](LICENSE)
