@@ -87,5 +87,5 @@ jobs:
               --title "CiphraTun $TAG" \
               --notes "Alpha build of CiphraTun — the Android Xray client with all state sealed in the Ciphra encrypted database.
 
-**Alpha status:** debug-signed APK for testing. The Xray core (libxray.aar) and TUN bridge are not bundled in this build — the app installs and manages sealed profiles/subscriptions, but connecting requires the pluggable artifacts (see README, 'Wiring in the proxy core')."
+            **Alpha status:** debug-signed APK for testing. The Xray core (libxray.aar) and TUN bridge are not bundled in this build — the app installs and manages sealed profiles/subscriptions, but connecting requires the pluggable artifacts (see README, 'Wiring in the proxy core')."
           fi
