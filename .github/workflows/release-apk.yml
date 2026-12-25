@@ -3,7 +3,6 @@ name: Release APK
 # Builds the APK (with libciphra.so compiled from the sibling Ciphra repo)
 # and publishes it to GitHub Releases as a pre-release.
 #
-# Ported from claude/android-v2raytun-ciphra-l1o6gn.
 # Trigger: push a tag like v0.1.0-alpha, or run manually (workflow_dispatch)
 # — the manual run releases under the tag given in the input.
 #
