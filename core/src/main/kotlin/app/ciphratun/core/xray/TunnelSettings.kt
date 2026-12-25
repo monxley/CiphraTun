@@ -27,4 +27,10 @@ data class TunnelSettings(
     val sniffing: Boolean = true,
     /** Xray Mux concurrency, 0 = disabled. */
     val muxConcurrency: Int = 0,
+    /** Morphing profile id: off | quic-chrome | https-chrome. */
+    val morphProfileId: String = "quic-chrome",
+    /** Live failover across AmneziaWG ↔ VLESS-Reality ↔ xHTTP. */
+    val autoFailover: Boolean = true,
+    /** Domain suffixes routed outside the tunnel (split tunneling). */
+    val bypassDomains: Set<String> = emptySet(),
 )

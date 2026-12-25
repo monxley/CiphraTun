@@ -45,8 +45,11 @@ class AppDatabase private constructor(val db: CiphraDb) {
             "CREATE INDEX ON profiles (subscription_id)",
         )
 
-        fun open(baseDir: File, passphrase: ByteArray): AppDatabase {
-            val dataDir = File(baseDir, DIR_NAME).apply { mkdirs() }
+        fun open(baseDir: File, passphrase: ByteArray): AppDatabase =
+            openDir(File(baseDir, DIR_NAME), passphrase)
+
+        fun openDir(dataDir: File, passphrase: ByteArray): AppDatabase {
+            dataDir.mkdirs()
             val db = CiphraDb.open(dataDir.absolutePath, passphrase)
             // Ciphra has no IF NOT EXISTS yet, so bootstrap by attempting
             // each DDL statement and ignoring "already exists".

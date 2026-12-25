@@ -41,6 +41,13 @@ object XrayConfigBuilder {
                 "domain" to Json.arr(Json.str("geosite:category-ads-all")),
             )
         }
+        if (settings.bypassDomains.isNotEmpty()) {
+            rules += Json.obj(
+                "type" to Json.str("field"),
+                "outboundTag" to Json.str("direct"),
+                "domain" to Json.arr(settings.bypassDomains.map { Json.str("domain:$it") }),
+            )
+        }
 
         return Json.obj(
             "log" to Json.obj("loglevel" to Json.str(settings.logLevel)),
@@ -136,6 +143,10 @@ object XrayConfigBuilder {
                     ),
                 ),
             )
+
+            Protocol.AMNEZIAWG -> throw IllegalArgumentException(
+                "AmneziaWG is not an Xray outbound; start AmneziaEngine instead",
+            )
         }
 
         val outbound = mutableListOf<Pair<String, JsonValue?>>(
@@ -146,6 +157,7 @@ object XrayConfigBuilder {
                     Protocol.VMESS -> "vmess"
                     Protocol.TROJAN -> "trojan"
                     Protocol.SHADOWSOCKS -> "shadowsocks"
+                    Protocol.AMNEZIAWG -> "amneziawg"
                 },
             ),
             "settings" to protocolSettings,

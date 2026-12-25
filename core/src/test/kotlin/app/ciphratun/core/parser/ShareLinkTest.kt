@@ -122,6 +122,23 @@ class ShareLinkTest {
         assertEquals(original, reparsed)
     }
 
+    @Test
+    fun `parses amneziawg link`() {
+        val p = ShareLink.parse(
+            "awg://privkey@wg.example:51820?publickey=peerpub&psk=abc&jc=4&jmin=40&jmax=70#edge",
+        )
+        assertEquals(Protocol.AMNEZIAWG, p.protocol)
+        assertEquals("privkey", p.secret)
+        assertEquals("wg.example", p.host)
+        assertEquals(51820, p.port)
+        assertEquals("peerpub", p.publicKey)
+        assertEquals("abc", p.shortId)
+        assertEquals("edge", p.name)
+        val reparsed = ShareLink.parse(ShareLink.format(p))
+        assertEquals(p.secret, reparsed.secret)
+        assertEquals(p.publicKey, reparsed.publicKey)
+    }
+
     @Test(expected = ShareLink.ParseException::class)
     fun `rejects unknown scheme`() {
         ShareLink.parse("wireguard://something")

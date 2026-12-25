@@ -42,6 +42,10 @@ class SettingsRepository(private val database: AppDatabase) {
         logLevel = get("log_level") ?: "warning",
         sniffing = get("sniffing")?.toBooleanStrictOrNull() ?: true,
         muxConcurrency = get("mux_concurrency")?.toIntOrNull() ?: 0,
+        morphProfileId = get("morph_profile") ?: "quic-chrome",
+        autoFailover = get("auto_failover")?.toBooleanStrictOrNull() ?: true,
+        bypassDomains = get("bypass_domains")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
+            ?: emptySet(),
     )
 
     fun saveTunnelSettings(s: TunnelSettings) {
@@ -56,6 +60,9 @@ class SettingsRepository(private val database: AppDatabase) {
         set("log_level", s.logLevel)
         set("sniffing", s.sniffing.toString())
         set("mux_concurrency", s.muxConcurrency.toString())
+        set("morph_profile", s.morphProfileId)
+        set("auto_failover", s.autoFailover.toString())
+        set("bypass_domains", s.bypassDomains.joinToString(","))
     }
 
     companion object {

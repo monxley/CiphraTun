@@ -67,10 +67,8 @@ class MainActivity : FragmentActivity() {
                 contentResolver.openInputStream(uri)?.use { input ->
                     SealedBackup.restore(filesDir, input)
                 }
-                app.reopenDatabase()
-                app.audit.append("backup.restore", "sealed snapshot restored")
-                viewModel.notify("Backup restored")
-                viewModel.refreshAudit()
+                app.closeDatabase()
+                viewModel.notify("Backup restored — unlock with your PIN")
             } catch (e: Exception) {
                 viewModel.notify("Restore failed: ${e.message}")
             }
@@ -88,6 +86,10 @@ class MainActivity : FragmentActivity() {
                     onDisconnect = ::stopTunnel,
                     onExportBackup = { exportBackup.launch("ciphratun-backup.zip") },
                     onImportBackup = { importBackup.launch(arrayOf("application/zip")) },
+                    onPanicWipe = {
+                        stopTunnel()
+                        viewModel.panicWipe()
+                    },
                 )
             }
         }
@@ -98,8 +100,6 @@ class MainActivity : FragmentActivity() {
             .getBoolean("app_lock", false)
         if (lockEnabled && canAuthenticate()) {
             showLockPrompt()
-        } else {
-            viewModel.initialize()
         }
 
         handleShareIntent(intent)
@@ -128,7 +128,7 @@ class MainActivity : FragmentActivity() {
             ContextCompat.getMainExecutor(this),
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    viewModel.initialize()
+                    // PIN unlock still required after the biometric gate.
                 }
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {

@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -73,6 +72,7 @@ fun AppScaffold(
     onDisconnect: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
+    onPanicWipe: () -> Unit,
 ) {
     val state by viewModel.state.collectAsState()
     var tab by remember { mutableIntStateOf(0) }
@@ -99,24 +99,72 @@ fun AppScaffold(
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             if (!state.ready) {
-                Column(
-                    Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    CircularProgressIndicator()
-                    Spacer(Modifier.height(12.dp))
-                    Text("Unsealing database…", style = MaterialTheme.typography.bodyMedium)
-                }
+                PinGate(viewModel)
             } else {
                 when (tab) {
                     0 -> HomeScreen(state, viewModel, onConnect, onDisconnect)
                     1 -> ProfilesScreen(state, viewModel)
                     2 -> SubscriptionsScreen(state, viewModel)
                     3 -> AuditScreen(state)
-                    4 -> SettingsScreen(state, viewModel, onExportBackup, onImportBackup)
+                    4 -> SettingsScreen(state, viewModel, onExportBackup, onImportBackup, onPanicWipe)
+                    else -> HomeScreen(state, viewModel, onConnect, onDisconnect)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PinGate(viewModel: MainViewModel) {
+    val setup = !viewModel.vaultInitialized()
+    var pin by remember { mutableStateOf("") }
+    var decoy by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            if (setup) "Set real and decoy PINs" else "Enter PIN",
+            style = MaterialTheme.typography.titleLarge,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            if (setup) {
+                "The decoy PIN opens a clean profile. The real PIN opens the hidden namespace."
+            } else {
+                "Hardware-bound Argon2id unlock. Wrong PINs reveal nothing about a hidden profile."
+            },
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.height(16.dp))
+        OutlinedTextField(
+            pin, { pin = it },
+            label = { Text(if (setup) "Real PIN" else "PIN") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (setup) {
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                decoy, { decoy = it },
+                label = { Text("Decoy PIN") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        Button(
+            onClick = {
+                busy = true
+                if (setup) viewModel.setupPins(pin, decoy) else viewModel.initialize(pin)
+            },
+            enabled = pin.isNotBlank() && (!setup || (decoy.isNotBlank() && decoy != pin)) && !busy,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(if (setup) "Create vault" else "Unlock")
         }
     }
 }
@@ -146,7 +194,8 @@ private fun HomeScreen(
         Spacer(Modifier.height(8.dp))
         Text(
             when (val t = state.tunnel) {
-                is CiphraTunService.TunnelState.Connected -> "Connected — ${t.profileName}"
+                is CiphraTunService.TunnelState.Connected ->
+                    "Connected — ${t.profileName}" + if (t.transport.isNotBlank()) " · ${t.transport}" else ""
                 is CiphraTunService.TunnelState.Error -> "Error: ${t.message}"
                 else -> "Disconnected"
             },
@@ -372,6 +421,7 @@ private fun SettingsScreen(
     viewModel: MainViewModel,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
+    onPanicWipe: () -> Unit,
 ) {
     val context = LocalContext.current
     var s by remember(state.tunnelSettings) { mutableStateOf(state.tunnelSettings) }
@@ -390,6 +440,26 @@ private fun SettingsScreen(
             SettingSwitch("Block ads (geosite)", s.blockAds) { s = s.copy(blockAds = it) }
             SettingSwitch("Kill switch (block non-VPN traffic)", s.killSwitch) { s = s.copy(killSwitch = it) }
             SettingSwitch("Traffic sniffing", s.sniffing) { s = s.copy(sniffing = it) }
+            SettingSwitch("Auto-failover (AmneziaWG → Reality → xHTTP)", s.autoFailover) {
+                s = s.copy(autoFailover = it)
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Text("Traffic morphing profile", style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("off", "quic-chrome", "https-chrome").forEach { id ->
+                    TextButton(onClick = { s = s.copy(morphProfileId = id) }) {
+                        Text(if (s.morphProfileId == id) "[$id]" else id)
+                    }
+                }
+            }
+            OutlinedTextField(
+                s.bypassDomains.joinToString(","),
+                { v -> s = s.copy(bypassDomains = v.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()) },
+                label = { Text("Bypass domains (comma-separated)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
 
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
@@ -413,6 +483,17 @@ private fun SettingsScreen(
                 appLock = enabled
                 context.getSharedPreferences("ui", Context.MODE_PRIVATE)
                     .edit().putBoolean("app_lock", enabled).apply()
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Namespace: ${state.namespace.ifBlank { "locked" }}. Panic wipe destroys the real " +
+                    "Keystore key and falls back to the decoy profile.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+            )
+            Spacer(Modifier.height(8.dp))
+            Button(onClick = onPanicWipe, modifier = Modifier.fillMaxWidth()) {
+                Text("Panic wipe")
             }
 
             Spacer(Modifier.height(24.dp))

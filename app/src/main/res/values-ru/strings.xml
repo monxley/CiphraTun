@@ -5,4 +5,6 @@
     <string name="notification_disconnect">Отключить</string>
     <string name="unlock_title">Разблокировать CiphraTun</string>
     <string name="unlock_subtitle">Профили запечатаны в Ciphra. Авторизуйтесь, чтобы получить ключ.</string>
+    <string name="pin_unlock_title">Введите PIN</string>
+    <string name="pin_setup_title">Задайте основной и ложный PIN</string>
 </resources>

@@ -24,7 +24,8 @@ import java.util.zip.ZipOutputStream
 object SealedBackup {
 
     fun export(baseDir: File, out: OutputStream) {
-        val dataDir = File(baseDir, AppDatabase.DIR_NAME)
+        val nsDir = File(baseDir, "ciphra-ns")
+        val dataDir = if (nsDir.isDirectory) nsDir else File(baseDir, AppDatabase.DIR_NAME)
         require(dataDir.isDirectory) { "no database directory to export" }
         ZipOutputStream(out).use { zip ->
             dataDir.walkTopDown().filter { it.isFile }.forEach { file ->
@@ -41,8 +42,13 @@ object SealedBackup {
      * (restore lands in a temp dir first, swap happens on success).
      */
     fun restore(baseDir: File, input: InputStream) {
-        val dataDir = File(baseDir, AppDatabase.DIR_NAME)
-        val staging = File(baseDir, "${AppDatabase.DIR_NAME}.restore-tmp")
+        val nsDir = File(baseDir, "ciphra-ns")
+        val dataDir = if (nsDir.isDirectory || !File(baseDir, AppDatabase.DIR_NAME).isDirectory) {
+            nsDir
+        } else {
+            File(baseDir, AppDatabase.DIR_NAME)
+        }
+        val staging = File(baseDir, "${dataDir.name}.restore-tmp")
         staging.deleteRecursively()
         staging.mkdirs()
 
@@ -64,7 +70,7 @@ object SealedBackup {
             }
         }
 
-        val old = File(baseDir, "${AppDatabase.DIR_NAME}.old")
+        val old = File(baseDir, "${dataDir.name}.old")
         old.deleteRecursively()
         if (dataDir.exists() && !dataDir.renameTo(old)) {
             staging.deleteRecursively()

@@ -98,6 +98,19 @@ class XrayConfigBuilderTest {
     }
 
     @Test
+    fun `bypass domains become direct routing rules`() {
+        val cfg = parse(
+            realityProfile,
+            TunnelSettings(bypassLan = false, bypassDomains = setOf("example.com")),
+        )
+        val rules = cfg.obj("routing")!!.arr("rules")!!.items.map { it as JsonValue.Obj }
+        assertTrue(rules.any { rule ->
+            rule.str("outboundTag") == "direct" &&
+                rule.arr("domain")!!.items.any { (it as JsonValue.Str).value == "domain:example.com" }
+        })
+    }
+
+    @Test
     fun `mux disabled by default enabled when set`() {
         val without = parse(realityProfile).arr("outbounds")!!.items[0] as JsonValue.Obj
         assertNull(without.obj("mux"))

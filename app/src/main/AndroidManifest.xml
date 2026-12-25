@@ -43,6 +43,8 @@
                 <data android:scheme="vmess" />
                 <data android:scheme="trojan" />
                 <data android:scheme="ss" />
+                <data android:scheme="awg" />
+                <data android:scheme="amneziawg" />
             </intent-filter>
         </activity>
 

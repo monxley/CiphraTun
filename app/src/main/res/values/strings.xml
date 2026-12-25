@@ -5,4 +5,6 @@
     <string name="notification_disconnect">Disconnect</string>
     <string name="unlock_title">Unlock CiphraTun</string>
     <string name="unlock_subtitle">Profiles are sealed inside Ciphra. Authenticate to derive the key.</string>
+    <string name="pin_unlock_title">Enter PIN</string>
+    <string name="pin_setup_title">Set real and decoy PINs</string>
 </resources>

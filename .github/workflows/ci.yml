@@ -58,6 +58,7 @@ jobs:
           CIPHRA_REPO: ${{ github.workspace }}/Ciphra
         run: |
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
           bash scripts/build-ciphra-android.sh
 
       - name: Assemble debug APK

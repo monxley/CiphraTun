@@ -31,6 +31,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val selectedProfileId: Long = 0,
         val tunnel: CiphraTunService.TunnelState = CiphraTunService.TunnelState.Disconnected,
         val snackbar: String? = null,
+        val unlockError: Boolean = false,
+        val namespace: String = "",
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -48,12 +50,46 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         unlisten?.invoke()
     }
 
+    fun vaultInitialized(): Boolean = app.vaultInitialized()
+
+    fun setupPins(realPin: String, decoyPin: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                app.initializeVault(realPin.toCharArray(), decoyPin.toCharArray())
+                app.openDatabase(realPin.toCharArray())
+                refreshAll()
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    _state.value = _state.value.copy(snackbar = e.message ?: "PIN setup failed")
+                }
+            }
+        }
+    }
+
     /** Opens the sealed DB off the main thread, then loads everything. */
-    fun initialize() {
+    fun initialize(pin: String) {
         if (_state.value.ready) return
         viewModelScope.launch(Dispatchers.IO) {
-            app.openDatabase()
-            refreshAll()
+            try {
+                app.openDatabase(pin.toCharArray())
+                refreshAll()
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    _state.value = _state.value.copy(
+                        snackbar = e.message ?: "unlock failed",
+                        unlockError = true,
+                    )
+                }
+            }
+        }
+    }
+
+    fun panicWipe() {
+        viewModelScope.launch(Dispatchers.IO) {
+            app.panicWipe()
+            withContext(Dispatchers.Main) {
+                _state.value = UiState(snackbar = "Panic wipe complete")
+            }
         }
     }
 
@@ -63,6 +99,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val audit = app.audit.list()
         val settings = app.settings.loadTunnelSettings()
         val selected = app.settings.selectedProfileId
+        val ns = app.unlockedNamespace?.name?.lowercase().orEmpty()
         withContext(Dispatchers.Main) {
             _state.value = _state.value.copy(
                 ready = true,
@@ -72,6 +109,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 tunnelSettings = settings,
                 selectedProfileId = selected,
                 snackbar = snackbar ?: _state.value.snackbar,
+                unlockError = false,
+                namespace = ns,
             )
         }
     }

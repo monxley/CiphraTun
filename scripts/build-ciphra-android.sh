@@ -23,12 +23,23 @@ if ! command -v cargo-ndk >/dev/null 2>&1; then
     exit 1
 fi
 
+# Keep NDK roots aligned. GitHub's ubuntu image exports ANDROID_NDK_ROOT
+# (older) and ANDROID_NDK_LATEST_HOME (newer); cargo-ndk panics or warns
+# when they disagree.
+if [ -n "${ANDROID_NDK_HOME:-}" ]; then
+    export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+elif [ -n "${ANDROID_NDK_ROOT:-}" ]; then
+    export ANDROID_NDK_HOME="$ANDROID_NDK_ROOT"
+fi
+
 echo "Building libciphra.so from $CIPHRA_REPO (API $API_LEVEL)"
 (
     cd "$CIPHRA_REPO"
+    # cargo-ndk 4 forwards -p to cargo as --package ("unknown package: 26").
+    # --platform is the API-level flag on both 3.x and 4.x.
     cargo ndk \
         -t arm64-v8a -t armeabi-v7a -t x86_64 \
-        -p "$API_LEVEL" \
+        --platform "$API_LEVEL" \
         -o "$OUT_DIR" \
         build --release -p ciphra-ffi
 )

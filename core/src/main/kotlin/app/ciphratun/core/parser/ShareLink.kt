@@ -30,7 +30,11 @@ object ShareLink {
             Protocol.TROJAN -> parseUserInfoUri(trimmed, Protocol.TROJAN)
             Protocol.VMESS -> parseVmess(trimmed)
             Protocol.SHADOWSOCKS -> parseShadowsocks(trimmed)
-            null -> throw ParseException("unsupported link scheme: '$scheme'")
+            Protocol.AMNEZIAWG -> parseAmnezia(trimmed)
+            null -> when (scheme.lowercase()) {
+                "amneziawg", "amnezia" -> parseAmnezia(trimmed)
+                else -> throw ParseException("unsupported link scheme: '$scheme'")
+            }
         }
     }
 
@@ -149,6 +153,47 @@ object ShareLink {
         )
     }
 
+    /**
+     * awg://privatekey@host:port?publickey=...&psk=...&jc=4&jmin=40&jmax=70#name
+     * Also accepts amneziawg:// and amnezia://.
+     */
+    private fun parseAmnezia(uri: String): Profile {
+        val rest = uri.substringAfter("://")
+        val fragment = rest.substringAfter('#', "").let(::urlDecode)
+        val beforeFragment = rest.substringBefore('#')
+        val query = beforeFragment.substringAfter('?', "")
+        val authority = beforeFragment.substringBefore('?')
+        val at = authority.lastIndexOf('@')
+        if (at <= 0) throw ParseException("missing private key in awg link")
+        val secret = urlDecode(authority.substring(0, at))
+        val (host, port) = splitHostPort(authority.substring(at + 1))
+        val params = parseQuery(query)
+        val junk = listOfNotNull(
+            params["jc"]?.let { "jc=$it" },
+            params["jmin"]?.let { "jmin=$it" },
+            params["jmax"]?.let { "jmax=$it" },
+            params["s1"]?.let { "s1=$it" },
+            params["s2"]?.let { "s2=$it" },
+            params["h1"]?.let { "h1=$it" },
+            params["h2"]?.let { "h2=$it" },
+            params["h3"]?.let { "h3=$it" },
+            params["h4"]?.let { "h4=$it" },
+        ).joinToString(",")
+        return Profile(
+            name = fragment.ifBlank { "$host:$port" },
+            protocol = Protocol.AMNEZIAWG,
+            host = host,
+            port = port,
+            secret = secret,
+            network = "udp",
+            security = "awg",
+            publicKey = params["publickey"] ?: params["pk"] ?: params["pbk"],
+            shortId = params["psk"] ?: params["presharedkey"],
+            path = junk.ifBlank { null },
+            sni = params["sni"],
+        )
+    }
+
     /** Formats a profile back into a shareable URI. */
     fun format(p: Profile): String = when (p.protocol) {
         Protocol.VLESS, Protocol.TROJAN -> buildString {
@@ -205,6 +250,24 @@ object ShareLink {
                     .encodeToString(userinfo.toByteArray(StandardCharsets.UTF_8))
             )
             append('@').append(hostForUri(p.host)).append(':').append(p.port)
+            append('#').append(urlEncode(p.name))
+        }
+
+        Protocol.AMNEZIAWG -> buildString {
+            append("awg://")
+            append(urlEncode(p.secret)).append('@').append(hostForUri(p.host)).append(':').append(p.port)
+            val params = buildList {
+                p.publicKey?.let { add("publickey" to it) }
+                p.shortId?.let { add("psk" to it) }
+                p.path?.split(',')?.forEach { kv ->
+                    val eq = kv.indexOf('=')
+                    if (eq > 0) add(kv.substring(0, eq) to kv.substring(eq + 1))
+                }
+            }
+            if (params.isNotEmpty()) {
+                append('?')
+                append(params.joinToString("&") { (k, v) -> "$k=${urlEncode(v)}" })
+            }
             append('#').append(urlEncode(p.name))
         }
     }

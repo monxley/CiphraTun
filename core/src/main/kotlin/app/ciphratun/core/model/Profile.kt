@@ -4,7 +4,8 @@ enum class Protocol(val scheme: String) {
     VLESS("vless"),
     VMESS("vmess"),
     TROJAN("trojan"),
-    SHADOWSOCKS("ss");
+    SHADOWSOCKS("ss"),
+    AMNEZIAWG("awg");
 
     companion object {
         fun fromScheme(scheme: String): Protocol? =
