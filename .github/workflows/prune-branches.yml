@@ -1,0 +1,27 @@
+name: prune-branches
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete the ported legacy branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          b="claude/android-v2raytun-ciphra-l1o6gn"
+          expected="00c21e240c210fdb17719c985f4b21c7f0513cc7"
+          if [ "$b" = "main" ]; then exit 0; fi
+          current="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${b}" --jq .object.sha)"
+          if [ "$current" != "$expected" ]; then
+            echo "SKIP $b tip moved: $current != $expected"
+            exit 1
+          fi
+          gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/heads/${b}"
+          echo "DELETED $b"
