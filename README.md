@@ -1,5 +1,7 @@
 # CiphraTun
 
+[Русский](README.ru.md)
+
 **A V2RayTun-class Android client where every byte of configuration is
 sealed inside [Ciphra](https://github.com/monxley/Ciphra) — the
 encrypted-by-default SQL database.**
@@ -22,21 +24,21 @@ Grep `/data/data/app.ciphratun` all you want; there is no plaintext in it.
 - **Sealed-by-construction storage.** Profiles, subscriptions, settings
   and history live in a Ciphra database, never in SQLite/prefs. There is
   deliberately no "export to JSON" plaintext path.
-- **Hardware-bound master key.** PIN → Argon2id → HKDF with a 32-byte
-  secret wrapped by Android Keystore (StrongBox, then TEE, then a
-  software fallback on emulators/CI). Chain of custody:
+- **Hardware-bound master key (StrongBox + Argon2id).** PIN → Argon2id →
+  HKDF with a 32-byte secret wrapped by Android Keystore (StrongBox,
+  then TEE, then a software fallback on emulators/CI). Chain of custody:
   PIN + StrongBox/TEE → Argon2id → HKDF → Ciphra passphrase → per-table
   keys. The master key never leaves the device.
-- **Plausible deniability.** Two independent PINs open two Ciphra
-  namespaces (real profile vs clean decoy). The vault header is 144
-  bytes of salt + AES-GCM slots with no magic; both namespaces are
+- **Plausible deniability (decoy PIN).** Two independent PINs open two
+  Ciphra namespaces (real profile vs clean decoy). The vault header is
+  144 bytes of salt + AES-GCM slots with no magic; both namespaces are
   padded to the same size with CSPRNG bytes, so the hidden profile is
   cryptographically indistinguishable from random padding. A wrong PIN
   opens nothing.
 - **Instant panic-wipe.** Destroys the real Keystore alias, shreds the
   real namespace, overwrites the real vault slot, and leaves only the
   decoy PIN working.
-- **Adaptive traffic morphing.** A modular `(L_i, Δt_i)` engine aligns
+- **DPI traffic morphing.** A modular `(L_i, Δt_i)` engine aligns
   packet-length and inter-arrival histograms to Chrome QUIC / HTTPS
   profiles (WTF-PAD style, Wasserstein distance). Oversized tunnel
   frames are split toward the profile datagram size; padding and delay
