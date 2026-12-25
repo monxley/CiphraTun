@@ -1,0 +1,91 @@
+name: Release APK
+
+# Builds the APK (with libciphra.so compiled from the sibling Ciphra repo)
+# and publishes it to GitHub Releases as a pre-release.
+#
+# Ported from claude/android-v2raytun-ciphra-l1o6gn.
+# Trigger: push a tag like v0.1.0-alpha, or run manually (workflow_dispatch)
+# — the manual run releases under the tag given in the input.
+#
+# The separate "Release" workflow stays the manual publisher for notes-only releases.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.0-alpha)"
+        required: true
+        default: "v0.1.0-alpha"
+
+permissions:
+  contents: write
+
+env:
+  GRADLE_VERSION: "8.14.3"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Gradle
+        run: |
+          curl -sSL -o /tmp/gradle.zip "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip"
+          unzip -q /tmp/gradle.zip -d /opt
+          echo "/opt/gradle-${GRADLE_VERSION}/bin" >> "$GITHUB_PATH"
+
+      - name: Check out Ciphra
+        uses: actions/checkout@v4
+        with:
+          repository: monxley/Ciphra
+          path: Ciphra
+
+      - name: Install Rust Android targets and cargo-ndk
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          cargo install cargo-ndk --locked
+
+      - name: Build libciphra.so (all ABIs)
+        env:
+          CIPHRA_REPO: ${{ github.workspace }}/Ciphra
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+          bash scripts/build-ciphra-android.sh
+
+      - name: Assemble debug APK
+        run: gradle :app:assembleDebug --console=plain
+
+      - name: Publish GitHub pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="$GITHUB_REF_NAME"
+          fi
+          APK="CiphraTun-${TAG}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$APK"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" "$APK" \
+              --repo "$GITHUB_REPOSITORY" \
+              --prerelease \
+              --title "CiphraTun $TAG" \
+              --notes "Alpha build of CiphraTun — the Android Xray client with all state sealed in the Ciphra encrypted database.
+
+**Alpha status:** debug-signed APK for testing. The Xray core (libxray.aar) and TUN bridge are not bundled in this build — the app installs and manages sealed profiles/subscriptions, but connecting requires the pluggable artifacts (see README, 'Wiring in the proxy core')."
+          fi
